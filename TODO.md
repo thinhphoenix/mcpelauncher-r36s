@@ -289,6 +289,12 @@ device install/update and the public release remain.
   and keyboard, so `muOS-Keys` and the custom map never reached the game
   (RG35XX Pro "R1 is Y / L1 is X" report). Removed the foreign-GUID
   `muOS-Keys` entry; the menu reads held D-pad directions from the pad.
+- [x] PortMaster detection: also check `/roms/tools/PortMaster`,
+  `/roms2/tools/PortMaster` and the other real SD folders (ArkOS R36H boot
+  failed because `/opt/system/Tools/PortMaster` did not exist). Restore the
+  found folder if PortMaster's `control.txt` overwrites it. Missing PortMaster
+  or LÖVE 11.5 runtime writes `menu_error.txt` instead of running bare
+  `love.aarch64` / `kill -9`.
 - [x] `map_a..map_rt` applied over the SDL mapping before the game starts.
 - [x] Reset confirmation modal; X opens the same modal.
 - [x] Home action row extended to Setup / Settings / Update / Exit.

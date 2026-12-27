@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.9.4 — PortMaster detection (ArkOS R36H)
+
+- Fixed the port closing straight back to the menu on ArkOS R36H and similar
+  images where PortMaster lives in `/roms/tools/PortMaster` (or
+  `/roms2/tools/PortMaster`) without the `/opt/system/Tools/PortMaster` path.
+  The launcher now checks the real PortMaster folders too and keeps the folder
+  it found even when PortMaster's own `control.txt` would pick another one.
+- With PortMaster missing, the old boot log only showed
+  `get_controls: command not found`, `love.aarch64: command not found` and
+  `Is a directory`. Both a missing PortMaster and a missing LÖVE 11.5 runtime
+  now stop with a clear `mcpe_launcher/menu_error.txt` (what is missing, where
+  it looked, how to install it) and a concise boot-log entry.
+- If `device_info.txt` is missing or picks the wrong architecture, the launcher
+  falls back to the architecture of the LÖVE runtime that is actually installed
+  (`love.armhf` or `love.aarch64`).
+- `MCPE_CONTROLFOLDER` overrides the PortMaster search path for custom installs.
+- No longer runs `kill -9` with an empty `pidof gptokeyb`, and never tries to
+  run the bare `love.aarch64` / `gptokeyb` names when PortMaster is incomplete.
+
 ## v1.9.3 — muOS controls
 
 - Fixed the muOS "R1 is Y, L1 is X, everything is scrambled" report on the

@@ -24,22 +24,101 @@ MCPE_IS_BATO=0
 [ -f "/usr/share/knulli/knulli.version" ] && MCPE_IS_BATO=1
 [ -x "/usr/bin/knulli-version" ] && MCPE_IS_BATO=1
 
-if [ -d "/opt/system/Tools/PortMaster/" ]; then
-  controlfolder="/opt/system/Tools/PortMaster"
-elif [ -d "/opt/tools/PortMaster/" ]; then
-  controlfolder="/opt/tools/PortMaster"
-elif [ -d "$XDG_DATA_HOME/PortMaster/" ]; then
-  controlfolder="$XDG_DATA_HOME/PortMaster"
-elif [ "$MCPE_IS_BATO" = 1 ] && [ -d "/userdata/system/.local/share/PortMaster/" ]; then
-  controlfolder="/userdata/system/.local/share/PortMaster"
-elif [ -d "$SCRIPT_DIR/PortMaster" ]; then
-  controlfolder="$SCRIPT_DIR/PortMaster"
-else
-  controlfolder="/roms/ports/PortMaster"
+# PortMaster locations. ArkOS normally exposes it at /opt/system/Tools/PortMaster
+# (mapped from /roms/tools or /roms2/tools), but some ArkOS images (R36H,
+# dual-card and fresh installs) only have the real /roms/tools or /roms2/tools
+# folder. Check the real folders too so a missing symlink cannot hide it.
+MCPE_PM_PATHS="/opt/system/Tools/PortMaster
+/opt/tools/PortMaster
+/PortMaster
+/opt/PortMaster
+$XDG_DATA_HOME/PortMaster
+$HOME/.local/share/PortMaster
+/roms/tools/PortMaster
+/roms2/tools/PortMaster
+/roms/ports/PortMaster
+/roms2/ports/PortMaster
+/storage/roms/tools/PortMaster
+/storage/roms/ports/PortMaster
+/storage/roms2/tools/PortMaster
+/storage/roms2/ports/PortMaster
+/userdata/roms/ports/PortMaster
+/userdata/system/.local/share/PortMaster
+/mnt/mmc/MUOS/PortMaster
+/mnt/mmc/ROMS/PortMaster
+/mnt/sdcard/PortMaster
+/sdcard/ports/PortMaster
+$SCRIPT_DIR/PortMaster"
+
+MCPE_ERROR_FILE="$SCRIPT_DIR/mcpe_launcher/menu_error.txt"
+[ -d "$SCRIPT_DIR/mcpe_launcher" ] || MCPE_ERROR_FILE="$SCRIPT_DIR/menu_error.txt"
+
+mcpe_write_error() {
+  printf '%s\n' "$1" > "$MCPE_ERROR_FILE" 2>/dev/null || true
+}
+
+# MCPE_CONTROLFOLDER overrides the search for custom installs.
+controlfolder="${MCPE_CONTROLFOLDER:-}"
+if [ -z "$controlfolder" ] || [ ! -f "$controlfolder/control.txt" ]; then
+  controlfolder=""
+  while IFS= read -r MCPE_PM_DIR; do
+    [ -n "$MCPE_PM_DIR" ] || continue
+    if [ -f "$MCPE_PM_DIR/control.txt" ]; then
+      controlfolder="$MCPE_PM_DIR"
+      break
+    fi
+  done <<MCPE_PM_EOF
+$MCPE_PM_PATHS
+MCPE_PM_EOF
 fi
 
+if [ -z "$controlfolder" ]; then
+  echo "[launcher] PortMaster was not found. Checked:"
+  printf '%s\n' "$MCPE_PM_PATHS" | while IFS= read -r MCPE_PM_DIR; do
+    [ -n "$MCPE_PM_DIR" ] && echo "[launcher]   $MCPE_PM_DIR"
+  done
+  echo "[launcher] McpeLauncher needs PortMaster for the LOVE runtime and SDL mapping."
+  echo "[launcher] ArkOS: Tools -> Install PortMaster, or copy Install.PortMaster.sh to /roms/ports/ and run it from Ports."
+  mcpe_write_error "MCPE LAUNCHER
+
+PortMaster was not found.
+
+McpeLauncher needs PortMaster for the LOVE 11.5 runtime and controller mapping.
+
+On ArkOS: open the Tools menu and run Install PortMaster.
+Without Wi-Fi: copy Install.PortMaster.sh from portmaster.games into
+/roms/ports/ (or /roms2/ports/) and run it from the Ports menu.
+
+Then start McpeLauncher again.
+
+Checked:
+$(printf '%s\n' "$MCPE_PM_PATHS" | while IFS= read -r MCPE_PM_DIR; do [ -n "$MCPE_PM_DIR" ] && echo "  $MCPE_PM_DIR"; done)"
+  exit 1
+fi
+export controlfolder
+
+MCPE_PM_FOUND="$controlfolder"
 source "$controlfolder/control.txt"
+if [ "$controlfolder" != "$MCPE_PM_FOUND" ]; then
+  # control.txt has a shorter search list and overwrote the folder we found
+  # (for example /roms/tools/PortMaster -> /roms/ports/PortMaster). Put it back
+  # and rebuild the variables control.txt derived from the wrong path.
+  controlfolder="$MCPE_PM_FOUND"
+  export controlfolder
+  export SDL_GAMECONTROLLERCONFIG_FILE="$controlfolder/gamecontrollerdb.txt"
+  SDLDBFILE="$SDL_GAMECONTROLLERCONFIG_FILE"
+  SDLDBUSERFILE="${HOME}/.config/SDL-GameControllerDB/gamecontrollerdb.txt"
+  [ ! -f "$SDLDBUSERFILE" ] && SDLDBUSERFILE="$controlfolder/gamecontrollerdb.txt"
+  [ -f "$controlfolder/funcs.txt" ] && source "$controlfolder/funcs.txt"
+  MCPE_PM_RESTORED=1
+else
+  MCPE_PM_RESTORED=0
+fi
 source "$controlfolder/device_info.txt"
+if [ "$MCPE_PM_RESTORED" = 1 ]; then
+  export GPTOKEYB2="$ESUDO env LD_PRELOAD=$controlfolder/libinterpose.${DEVICE_ARCH}.so $controlfolder/gptokeyb2 $ESUDOKILL2"
+  export GPTOKEYB="$ESUDO $controlfolder/gptokeyb $ESUDOKILL"
+fi
 
 mcpe_select_utf8_locale() {
   local candidate charmap
@@ -62,7 +141,11 @@ mcpe_select_utf8_locale() {
 }
 mcpe_select_utf8_locale
 [ -f "${controlfolder}/mod_${CFW_NAME}.txt" ] && source "${controlfolder}/mod_${CFW_NAME}.txt"
-get_controls
+if type get_controls >/dev/null 2>&1; then
+  get_controls
+else
+  echo "[launcher] PortMaster get_controls() is missing; no firmware SDL mapping"
+fi
 [ "$MCPE_IS_BATO" = 1 ] && SCRIPT_DIR="$MCPE_SCRIPT_DIR"
 
 if [ -d "$SCRIPT_DIR/mcpe_launcher" ]; then
@@ -172,6 +255,11 @@ mcpe_update_gptokeyb() {
     MCPE_NEEDS_GPTOKEYB=1
   fi
   if [ "$MCPE_CTRL_MODE" = direct ]; then
+    MCPE_NEEDS_GPTOKEYB=0
+  fi
+  # A broken or partial PortMaster may leave GPTOKEYB unset; never run the
+  # process name itself as a command.
+  if [ -z "${GPTOKEYB:-}" ] || [ ! -x "$controlfolder/gptokeyb" ]; then
     MCPE_NEEDS_GPTOKEYB=0
   fi
 }
@@ -337,13 +425,65 @@ if [ -z "$DEVICE_ARCH" ]; then
 fi
 
 export MCPE_GAMEDIR="$GAMEDIR"
-if [ "$MCPE_IS_BATO" = 1 ] && [ ! -f "$controlfolder/runtimes/love_11.5/love.txt" ]; then
+
+# PortMaster ships LÖVE 11.5 as a separate runtime package
+# (runtimes/love_11.5). A fresh install without Wi-Fi can be missing it, so
+# check before launching anything instead of failing on an empty LOVE_RUN.
+MCPE_LOVE_TXT="$controlfolder/runtimes/love_11.5/love.txt"
+if [ ! -f "$MCPE_LOVE_TXT" ] && [ "$MCPE_IS_BATO" = 1 ]; then
   for f in "$controlfolder/libs/love_11.5/love.txt" "/userdata/system/.local/share/PortMaster/runtimes/love_11.5/love.txt" "/userdata/roms/ports/PortMaster/runtimes/love_11.5/love.txt"; do
-    if [ -f "$f" ]; then source "$f"; break; fi
+    if [ -f "$f" ]; then MCPE_LOVE_TXT="$f"; break; fi
   done
-else
-  source $controlfolder/runtimes/love_11.5/love.txt
 fi
+if [ -f "$MCPE_LOVE_TXT" ]; then
+  MCPE_LOVE_ROOT="$(dirname "$(dirname "$(dirname "$MCPE_LOVE_TXT")")")"
+  MCPE_LOVE_OLD_CF="$controlfolder"
+  controlfolder="$MCPE_LOVE_ROOT"
+  source "$MCPE_LOVE_TXT"
+  controlfolder="$MCPE_LOVE_OLD_CF"
+fi
+# device_info.txt should pick the right arch, but when it is missing or wrong
+# (32-bit userland on a 64-bit kernel, or a stripped device_info) the installed
+# LÖVE runtime is the final word: use the other arch if its binary is there.
+if { [ -z "${LOVE_RUN:-}" ] || [ ! -f "${LOVE_BINARY:-}" ]; } && [ -f "$MCPE_LOVE_TXT" ]; then
+  case "$DEVICE_ARCH" in
+    aarch64) MCPE_LOVE_ALT=armhf ;;
+    *) MCPE_LOVE_ALT=aarch64 ;;
+  esac
+  if [ -f "$MCPE_LOVE_ROOT/runtimes/love_11.5/love.$MCPE_LOVE_ALT" ] \
+     && [ -d "$MCPE_LOVE_ROOT/runtimes/love_11.5/libs.$MCPE_LOVE_ALT" ]; then
+    echo "[launcher] no LÖVE binary for $DEVICE_ARCH; using the installed $MCPE_LOVE_ALT runtime"
+    DEVICE_ARCH="$MCPE_LOVE_ALT"
+    export DEVICE_ARCH
+    controlfolder="$MCPE_LOVE_ROOT"
+    source "$MCPE_LOVE_TXT"
+    controlfolder="$MCPE_LOVE_OLD_CF"
+  fi
+fi
+if [ -z "${LOVE_RUN:-}" ] || [ ! -f "${LOVE_BINARY:-}" ]; then
+  echo "[launcher] LÖVE 11.5 runtime not found in ${MCPE_LOVE_ROOT:-$controlfolder}/runtimes/love_11.5"
+  echo "[launcher] PortMaster: Options -> Runtime Manager, or copy the Popular Runtimes package to ports/autoinstall/"
+  mcpe_write_error "MCPE LAUNCHER
+
+The LÖVE 11.5 runtime is missing.
+
+PortMaster was found at:
+  ${MCPE_LOVE_ROOT:-$controlfolder}
+
+but this file is missing:
+  ${MCPE_LOVE_ROOT:-$controlfolder}/runtimes/love_11.5/love.${DEVICE_ARCH}
+
+With Wi-Fi: open PortMaster -> Options -> Runtime Manager and install LÖVE 11.5.
+Without Wi-Fi: download the Popular Runtimes package from portmaster.games/runtimes
+and copy the zip into ports/autoinstall/ on this card, then restart the console.
+
+Then start McpeLauncher again."
+  if [ -x "$controlfolder/portmsg.${DEVICE_ARCH}" ] && type pm_show_error >/dev/null 2>&1; then
+    pm_show_error "McpeLauncher needs the LOVE 11.5 runtime. Install it from PortMaster > Options > Runtime Manager, or copy the Popular Runtimes package to ports/autoinstall/." --title "Missing runtime" >/dev/null 2>&1 || true
+  fi
+  exit 1
+fi
+[ -x "$LOVE_BINARY" ] || $ESUDO chmod +x "$LOVE_BINARY" 2>/dev/null || true
 
 ARCH_DIR="armhf"
 ANDROID_ABI="armeabi-v7a"
@@ -385,7 +525,10 @@ while true; do
     [ -n "$sdl_controllerconfig" ] && export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
   fi
   SDL_AUDIODRIVER=dummy $LOVE_RUN "$GAMEDIR/menu"
-  [ "$MCPE_NEEDS_GPTOKEYB" = 1 ] && $ESUDO kill -9 $(pidof gptokeyb) 2>/dev/null
+  if [ "$MCPE_NEEDS_GPTOKEYB" = 1 ]; then
+    MCPE_GPTOK_PID="$(pidof gptokeyb 2>/dev/null)"
+    [ -n "$MCPE_GPTOK_PID" ] && $ESUDO kill -9 $MCPE_GPTOK_PID 2>/dev/null
+  fi
 
   if [ -f "$GAMEDIR/menu/remap_request.txt" ]; then
     rm -f "$GAMEDIR/menu/remap_request.txt"

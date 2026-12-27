@@ -101,7 +101,13 @@ purchase legal.
 
 - A console running one of the supported systems above (e.g. R36S, RG351MP,
   RG35XX Plus and similar consoles), tested on R36S
-- PortMaster (the launcher uses its LÖVE runtime and controller mapping)
+- PortMaster (the launcher uses its LÖVE runtime and controller mapping).
+  On ArkOS it lives in `/roms/tools/PortMaster` (or `/roms2/tools/PortMaster`),
+  opened from the **Tools** menu. If PortMaster is missing, run
+  `Install.PortMaster.sh` from the Ports menu first.
+- PortMaster's **LÖVE 11.5** runtime. PortMaster → Options → Runtime Manager
+  installs it; offline, copy the Popular Runtimes package into
+  `ports/autoinstall/`.
 - Minecraft Bedrock Edition APK (ARM32 and/or ARM64) — not included, bring your own
 - APKs work from version 0.12 onwards, including the most recent releases
 
@@ -261,7 +267,7 @@ lovec.exe "mcpe_launcher\menu" --dev
   `menu/update/` and `menu/wait/`; `--check` verifies they match.
 - `.luarc.json` configures LuaLS for LuaJIT and the LÖVE API (`love2d`
   definitions), so editor warnings about `love` disappear.
-- `python scripts/build_release.py 1.9.3` — build
+- `python scripts/build_release.py 1.9.4` — build
   `dist/McpeLauncher-Port.zip` + `dist/SHA256SUMS.txt`. It checks the UI sync,
   normalises `.sh` files to LF and stores mode `0755`.
 
@@ -269,6 +275,15 @@ lovec.exe "mcpe_launcher\menu" --dev
 
 - Not every APK version has been tested yet.
 - Versions older than 0.12 are not supported.
+- **The port closes immediately and nothing happens** usually means PortMaster
+  or its LÖVE 11.5 runtime is missing. Read
+  `mcpe_launcher/menu_error.txt`: it says whether PortMaster itself or the
+  runtime is missing and how to install it. On ArkOS, PortMaster is opened
+  from **Tools**; on consoles without Wi-Fi, copy `Install.PortMaster.sh` and
+  the Popular Runtimes package into `ports/autoinstall/`.
+- PortMaster is searched in the usual places, including `/roms/tools/PortMaster`
+  and `/roms2/tools/PortMaster` on ArkOS. For a custom install, set
+  `MCPE_CONTROLFOLDER=/path/to/PortMaster` before starting the launcher.
 - If the menu does not start, check `mcpe_launcher/log.txt`,
   `mcpe_launcher/menu_error.txt` and `mcpe_boot.log` (next to
   `McpeLauncher.sh`; falls back to `/tmp/mcpe_boot.log`). Attach those files to
